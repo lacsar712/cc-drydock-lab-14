@@ -81,8 +81,30 @@
       UI.flash(err.message, true);
     });
   });
+  function bindGateClose() {
+    var form = document.getElementById("gate-close-form");
+    if (!form) { return; }
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var woId = Number(form.wo_id.value);
+      var body = {
+        draft_cert_no: form.draft_cert_no.value,
+        gate_key: form.gate_key.value || undefined,
+      };
+      UI.apiPost("/api/work-orders/" + woId + "/close", body).then(function () {
+        UI.flash("同事务关单草案双写已落边", false);
+        render();
+      }).catch(function (err) {
+        UI.flash(err.message, true);
+      });
+    });
+  }
   document.addEventListener('DOMContentLoaded', function () {
     buildForm();
+    bindGateClose();
     render();
+    if (UI.mountEdgeCutCard) {
+      UI.mountEdgeCutCard("edge-cut-card", "9311444");
+    }
   });
 })();

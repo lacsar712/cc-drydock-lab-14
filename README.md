@@ -33,6 +33,21 @@ python _baseline_thickness.py cc-drydock-lab
 python _smoke_lab_access.py --dir ../cc-drydock-lab
 ```
 
+## drydock-14 · 关单草案同事务双写闸
+
+骨签 `drydock-14-关单草案同事务双写闸` · 尾签 `drydock-14`
+
+- 关单边与草案边在同一事务、同一 `tx_id` 落入坞检快照表 `dd_edge_snapshot`；`gate_key` 登记于 `dd_edge_gate_tx`，一次性成交、拒回刷。
+- 齐套灯只读同事务正式集合（`GET /api/edges/lamp?ship_id=`），半写残影只入坞旁旁路账册 `dd_edge_bypass`（`trusted=0`，看板读 `GET /api/edges/bypass?ship_id=`），联查禁并轨。
+- 旧口 `close_work_order` 已封闸，单点关单直接拒写；关单须走 `close_with_edge_gate`。
+- 三件红测：`tests/test_dd_f14_a.py`（甲盯边表 / 乙盯草案旁路 / 争用双席）。
+- 双席脚本：`tests/race_dd_edge_tx_14.py`（ok=1、conflict=1、half_writes=0）。
+
+```powershell
+python -m unittest tests.test_dd_f14_a -v
+python tests/race_dd_edge_tx_14.py
+```
+
 ## 外部设备占位
 
 - `GET/POST /api/stubs/ultrasonic-gauge` → 501

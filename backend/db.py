@@ -119,6 +119,46 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail TEXT,
     created_at TEXT NOT NULL
 );
+
+-- drydock-14 关单草案同事务双写闸
+-- 坞检快照表：关单边 + 草案边同 tx_id 落行；行号与齐套灯绑定同事务。
+CREATE TABLE IF NOT EXISTS dd_edge_snapshot (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    gate_key TEXT NOT NULL,
+    ship_id INTEGER NOT NULL REFERENCES ships(id),
+    edge_kind TEXT NOT NULL CHECK (edge_kind IN ('close', 'draft')),
+    edge_ref TEXT NOT NULL,
+    tx_id TEXT NOT NULL,
+    written_at TEXT NOT NULL,
+    UNIQUE (gate_key, edge_kind),
+    UNIQUE (edge_kind, edge_ref)
+);
+
+-- 闸登记：一个 gate_key 只准成交一次（拒回刷）。
+CREATE TABLE IF NOT EXISTS dd_edge_gate_tx (
+    gate_key TEXT PRIMARY KEY,
+    ship_id INTEGER NOT NULL REFERENCES ships(id),
+    tx_id TEXT NOT NULL UNIQUE,
+    wo_id INTEGER,
+    draft_cert_no TEXT,
+    state TEXT NOT NULL DEFAULT 'committed',
+    committed_at TEXT NOT NULL
+);
+
+-- 坞旁旁路账册：半写残影只落指纹，永不受信，禁与正式集合并轨。
+CREATE TABLE IF NOT EXISTS dd_edge_bypass (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ship_id INTEGER NOT NULL REFERENCES ships(id),
+    edge_kind TEXT NOT NULL,
+    edge_ref TEXT NOT NULL,
+    gate_key TEXT NOT NULL,
+    shadow_tx TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    trusted INTEGER NOT NULL DEFAULT 0,
+    resolved_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (ship_id, fingerprint)
+);
 """
 
 

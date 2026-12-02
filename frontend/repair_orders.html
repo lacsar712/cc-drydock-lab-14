@@ -26,6 +26,21 @@
         <button type="submit" data-write-only>提交</button>
       </form>
     </section>
+    <section class="panel gate-close-panel">
+      <h2>关单草案同事务双写闸</h2>
+      <form id="gate-close-form" class="action-form" data-write-only>
+        <label>工单ID <input type="number" name="wo_id" /></label>
+        <label>草案证号 <input type="text" name="draft_cert_no" /></label>
+        <label>门键 <input type="text" name="gate_key" value="dd-edge-tx14-ui" /></label>
+        <button type="submit" data-write-only>同事务关单</button>
+      </form>
+      <p class="chain-note">同事务写关单边与草案边；半写整笔回滚，齐套灯不亮。</p>
+    </section>
+    <section class="panel edge-cut-panel">
+      <h2>修复工单 · 14 切口</h2>
+      <div id="edge-cut-card" class="edge-cut-card">读取中…</div>
+      <p class="chain-note">关单边与草案边同事务成败同源；半写禁亮齐套灯；边表行与齐套灯分栏，联查禁并轨。</p>
+    </section>
     <section class="panel panel-secondary">
       <h2>链路说明</h2>
       <p class="chain-note">主链：船名册 → 进坞申请 → 船体测厚 → 缺陷分级 → 修复工单 → 适航放行证 → 扣留匣 → 出坞贯验</p>

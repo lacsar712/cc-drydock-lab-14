@@ -78,6 +78,132 @@
     return span;
   }
 
+  // drydock-14 关单草案同事务双写闸 · 分轨读口
+  // 齐套灯只跟被选边（同事务正式集合）；半写旁路独立读口，联查禁并轨。
+  function resolveFocusShip(imoCode) {
+    return apiGet("/api/ships").then(function (payload) {
+      var items = payload.items || [];
+      var hit = items.filter(function (row) {
+        return String(row.imo_code) === String(imoCode);
+      })[0];
+      return hit ? hit.id : null;
+    });
+  }
+
+  function mountEdgeCutCard(hostId, imoCode) {
+    var host = document.getElementById(hostId);
+    if (!host) {
+      return;
+    }
+    host.innerHTML = "";
+    var head = document.createElement("h3");
+    head.className = "edge-cut-head";
+    head.textContent = "14 切口 · 关单草案同事务双写闸（浙甬运7）";
+    host.appendChild(head);
+
+    var lampCol = document.createElement("div");
+    lampCol.className = "edge-cut-col";
+    var lampTitle = document.createElement("p");
+    lampTitle.className = "edge-cut-title";
+    lampTitle.textContent = "齐套灯（只跟同事务正式集合）";
+    var lampBody = document.createElement("div");
+    lampBody.className = "edge-cut-body";
+    lampBody.textContent = "读取中…";
+    lampCol.appendChild(lampTitle);
+    lampCol.appendChild(lampBody);
+
+    var bypassCol = document.createElement("div");
+    bypassCol.className = "edge-cut-col";
+    var bypassTitle = document.createElement("p");
+    bypassTitle.className = "edge-cut-title";
+    bypassTitle.textContent = "半写旁路指纹（看板只读，禁并轨）";
+    var bypassBody = document.createElement("div");
+    bypassBody.className = "edge-cut-body";
+    bypassBody.textContent = "读取中…";
+    bypassCol.appendChild(bypassTitle);
+    bypassCol.appendChild(bypassBody);
+
+    host.appendChild(lampCol);
+    host.appendChild(bypassCol);
+
+    resolveFocusShip(imoCode || "9311444")
+      .then(function (shipId) {
+        if (!shipId) {
+          throw new Error("未找到浙甬运7");
+        }
+        return shipId;
+      })
+      .then(function (shipId) {
+        apiGet("/api/edges/lamp?ship_id=" + encodeURIComponent(shipId))
+          .then(function (payload) {
+            var lamp = payload.lamp || {};
+            lampBody.innerHTML = "";
+            var pill = statusPill(lamp.lit ? "齐套" : "未齐套");
+            pill.className += lamp.lit ? " pill-ok" : " pill-hold";
+            lampBody.appendChild(pill);
+            var detail = document.createElement("span");
+            detail.className = "edge-cut-detail";
+            detail.textContent =
+              " 边行 " +
+              (lamp.edge_rows == null ? "0" : lamp.edge_rows) +
+              " · tx " +
+              (lamp.tx_id || "—") +
+              " · 半写影 " +
+              (lamp.bypass_shadows == null ? "0" : lamp.bypass_shadows);
+            lampBody.appendChild(detail);
+          })
+          .catch(function (err) {
+            lampBody.textContent = "读口失败：" + (err.message || "未知");
+          });
+
+        apiGet("/api/edges/bypass?ship_id=" + encodeURIComponent(shipId))
+          .then(function (payload) {
+            var rows = payload.fingerprints || [];
+            bypassBody.innerHTML = "";
+            if (!rows.length) {
+              bypassBody.textContent = "旁路账册无半写残影";
+              return;
+            }
+            var table = document.createElement("table");
+            table.className = "data-table edge-bypass-table";
+            var thead = document.createElement("thead");
+            var hr = document.createElement("tr");
+            ["边种", "引用", "门键", "指纹", "受信"].forEach(function (label) {
+              var th = document.createElement("th");
+              th.textContent = label;
+              hr.appendChild(th);
+            });
+            thead.appendChild(hr);
+            table.appendChild(thead);
+            var tbody = document.createElement("tbody");
+            rows.forEach(function (row) {
+              var tr = document.createElement("tr");
+              [
+                row.edge_kind,
+                row.edge_ref,
+                row.gate_key,
+                String(row.fingerprint || "").slice(0, 12),
+                Number(row.trusted) === 1 ? "是" : "否",
+              ].forEach(function (val) {
+                var td = document.createElement("td");
+                td.textContent = val == null ? "" : String(val);
+                tr.appendChild(td);
+              });
+              tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            bypassBody.appendChild(table);
+          })
+          .catch(function (err) {
+            bypassBody.textContent = "读口失败：" + (err.message || "未知");
+          });
+      })
+      .catch(function (err) {
+        lampBody.textContent = "读口失败：" + (err.message || "未知");
+        bypassBody.textContent = "读口失败：" + (err.message || "未知");
+      });
+  }
+
   function renderTable(targetId, columns, rows) {
     var host = document.getElementById(targetId);
     if (!host) {
@@ -163,6 +289,7 @@
     renderTable: renderTable,
     flash: flash,
     statusPill: statusPill,
+    mountEdgeCutCard: mountEdgeCutCard,
     currentPath: currentPath,
   };
 })();

@@ -9,12 +9,20 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from auth import audit_actor, require_write
+from services.dd_edge_gate import (
+    EdgeGateConflict,
+    bypass_fingerprints,
+    close_with_edge_gate,
+    completeness_lamp,
+    formal_edges,
+    reconcile_edge_lamp,
+)
 from services.defect_triage import confirm_defect, grade_defect, list_defects
 from services.detention_box import list_vault_items, place_in_vault, release_vault_item
 from services.dock_intake import advance_application, create_application, list_applications
 from services.exit_survey import complete_survey, create_survey, list_surveys
 from services.hull_thickness import list_readings, record_reading, thickness_alert_board
-from services.repair_ticket import close_work_order, list_work_orders, open_work_order
+from services.repair_ticket import list_work_orders, open_work_order
 from services.seaworth_cert import create_draft, issue_formal_from_draft, list_certificates
 from services.ship_registry import create_ship, get_ship, list_ships, ship_summary, update_ship_status
 
@@ -154,9 +162,53 @@ async def workorders_close(request: Request) -> JSONResponse:
     denied = await _write_guard(request)
     if denied:
         return denied
+    payload = await _parse_json(request)
+    body = payload if isinstance(payload, dict) else {}
     wo_id = int(request.path_params["wo_id"])
-    row = close_work_order(wo_id, audit_actor(request))
+    if not body.get("draft_cert_no") and body.get("cert_no"):
+        body = {**body, "draft_cert_no": body["cert_no"]}
+    gate_key = body.get("gate_key") or f"dd-edge-tx14-wo{wo_id}"
+    try:
+        row = close_with_edge_gate(
+            wo_id,
+            body.get("draft_cert_no", ""),
+            audit_actor(request),
+            gate_key=gate_key,
+        )
+    except EdgeGateConflict as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
     return JSONResponse({"ok": True, "item": row})
+
+
+async def edge_lamp(request: Request) -> JSONResponse:
+    """齐套灯读口：只跟同事务正式集合，撤回旧状态口径。"""
+    sid = int(request.query_params["ship_id"])
+    return JSONResponse(
+        {
+            "ship_id": sid,
+            "edges": formal_edges(sid),
+            "lamp": completeness_lamp(sid),
+        }
+    )
+
+
+async def edge_bypass(request: Request) -> JSONResponse:
+    """看板读口：半写旁路指纹集（独立读口，不与正式集合并轨）。"""
+    sid = int(request.query_params["ship_id"])
+    return JSONResponse(
+        {
+            "ship_id": sid,
+            "fingerprints": bypass_fingerprints(sid),
+        }
+    )
+
+
+async def edge_reconcile(request: Request) -> JSONResponse:
+    denied = await _write_guard(request)
+    if denied:
+        return denied
+    sid = int(request.query_params["ship_id"])
+    return JSONResponse(reconcile_edge_lamp(sid))
 
 
 async def certs_list(request: Request) -> JSONResponse:
@@ -264,6 +316,9 @@ api_routes = [
     Route("/api/work-orders", workorders_list, methods=["GET"]),
     Route("/api/work-orders", workorders_create, methods=["POST"]),
     Route("/api/work-orders/{wo_id:int}/close", workorders_close, methods=["POST"]),
+    Route("/api/edges/lamp", edge_lamp, methods=["GET"]),
+    Route("/api/edges/bypass", edge_bypass, methods=["GET"]),
+    Route("/api/edges/reconcile", edge_reconcile, methods=["POST"]),
     Route("/api/certificates", certs_list, methods=["GET"]),
     Route("/api/certificates/draft", certs_draft, methods=["POST"]),
     Route("/api/certificates/draft/{draft_id:int}/issue", certs_issue, methods=["POST"]),

@@ -6,6 +6,7 @@ from typing import Any
 
 from db import connect, execute, fetch_all, fetch_one
 from services.defect_triage import list_defects
+from services.dd_edge_gate import EdgeGateConflict
 
 
 def list_work_orders(ship_id: int | None = None) -> list[dict[str, Any]]:
@@ -53,23 +54,11 @@ def open_work_order(payload: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def close_work_order(wo_id: int, actor: str) -> dict[str, Any] | None:
-    now = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    with connect() as conn:
-        execute(
-            conn,
-            """
-            UPDATE repair_work_orders
-            SET status = '已关闭', closed_at = ?
-            WHERE id = ?
-            """,
-            (now, wo_id),
-        )
-        execute(
-            conn,
-            "INSERT INTO audit_log (actor, action, entity, entity_id, detail, created_at) VALUES (?,?,?,?,?,?)",
-            (actor, "close", "repair_work_orders", wo_id, "已关闭", now),
-        )
-        return fetch_one(conn, "SELECT * FROM repair_work_orders WHERE id = ?", (wo_id,))
+    """旧关单口径已封闸：关单必须走同事务双写闸 close_with_edge_gate。
+
+    保留本函数名做守卫，禁止单点关单绕过边表；调用即拒，齐套灯不亮。
+    """
+    raise EdgeGateConflict("关单须走关单草案同事务双写闸（close_with_edge_gate）")
 
 
 def pending_defects_for_wo() -> list[dict[str, Any]]:

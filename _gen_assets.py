@@ -272,9 +272,31 @@ def js_page(name: str, spec: dict) -> str:
     lines.append('      UI.flash(err.message, true);')
     lines.append("    });")
     lines.append("  });")
+    lines.append("  function bindGateClose() {")
+    lines.append('    var form = document.getElementById("gate-close-form");')
+    lines.append("    if (!form) { return; }")
+    lines.append('    form.addEventListener("submit", function (ev) {')
+    lines.append("      ev.preventDefault();")
+    lines.append("      var woId = Number(form.wo_id.value);")
+    lines.append('      var body = {')
+    lines.append("        draft_cert_no: form.draft_cert_no.value,")
+    lines.append("        gate_key: form.gate_key.value || undefined,")
+    lines.append("      };")
+    lines.append('      UI.apiPost("/api/work-orders/" + woId + "/close", body).then(function () {')
+    lines.append('        UI.flash("同事务关单草案双写已落边", false);')
+    lines.append("        render();")
+    lines.append("      }).catch(function (err) {")
+    lines.append("        UI.flash(err.message, true);")
+    lines.append("      });")
+    lines.append("    });")
+    lines.append("  }")
     lines.append("  document.addEventListener('DOMContentLoaded', function () {")
     lines.append("    buildForm();")
+    lines.append("    bindGateClose();")
     lines.append("    render();")
+    lines.append("    if (UI.mountEdgeCutCard) {")
+    lines.append('      UI.mountEdgeCutCard("edge-cut-card", "9311444");')
+    lines.append("    }")
     lines.append("  });")
     lines.append("})();")
     return "\n".join(lines) + "\n"
@@ -282,6 +304,22 @@ def js_page(name: str, spec: dict) -> str:
 
 def extra_css_blocks() -> str:
     blocks = []
+    blocks.append(
+        """
+/* drydock-14 关单草案同事务双写闸 · 边表行与齐套灯分栏 */
+.edge-cut-panel h2 { color: var(--steel-rail); }
+.edge-cut-card { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.35rem; }
+.edge-cut-head { grid-column: 1 / -1; margin: 0; font-size: 0.98rem; color: var(--steel-blue); letter-spacing: 0.02em; }
+.edge-cut-col { border: 1px solid var(--border); border-radius: 6px; padding: 0.65rem 0.85rem; background: #f9fbfd; min-width: 0; }
+.edge-cut-title { margin: 0 0 0.45rem; font-size: 0.86rem; color: #4a5f73; }
+.edge-cut-body { font-size: 0.9rem; line-height: 1.6; overflow-x: auto; }
+.edge-cut-detail { color: #66788a; font-size: 0.82rem; }
+.edge-bypass-table { font-size: 0.82rem; }
+.edge-bypass-table th, .edge-bypass-table td { padding: 0.35rem 0.45rem; }
+.pill-ok { background: #d8efe2; color: var(--ok); font-weight: 600; }
+.pill-hold { background: #f6dede; color: var(--danger); font-weight: 600; }
+""".strip()
+    )
     states = [
         "在港待坞",
         "坞内检修",
